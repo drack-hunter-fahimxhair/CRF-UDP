@@ -454,6 +454,43 @@ async def handle_delete_account(request: web.Request) -> web.Response:
 
 
 @require_auth
+async def handle_delete_all_accounts(request: web.Request) -> web.Response:
+    accounts_file = "accounts.json"
+    deleted = 0
+    try:
+        if os.path.exists(accounts_file):
+            with open(accounts_file, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+            deleted = len(existing) if isinstance(existing, list) else 0
+            with open(accounts_file, "w", encoding="utf-8") as f:
+                json.dump([], f, indent=2)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": f"clear file failed: {e}"}, status=500)
+
+    # Cancel all workers + clear runtime accounts
+    for uid, task in list(bot_state.account_workers.items()):
+        try:
+            if task and not task.done():
+                task.cancel()
+        except Exception:
+            pass
+    bot_state.account_workers.clear()
+    bot_state.accounts.clear()
+    bot_state.account_credentials.clear()
+    bot_state.recalc_totals()
+
+    cb = bot_state.refresh_callbacks.get("on_accounts_delete_all")
+    if callable(cb):
+        try:
+            await cb()
+        except Exception as e:
+            bot_state.log(f"[DELETE-ALL] callback error: {e}", "error")
+
+    bot_state.log(f"[DELETE-ALL] Removed {deleted} accounts from dashboard", "warning")
+    return web.json_response({"ok": True, "deleted": deleted})
+
+
+@require_auth
 async def handle_refresh_account(request: web.Request) -> web.Response:
     try:
         data = await request.json()
@@ -606,6 +643,7 @@ async def start_web_dashboard(host: str = "0.0.0.0", port: int = 5000):
     app.router.add_get("/api/stats", handle_get_stats)  # backward compat
     app.router.add_post("/api/account/add", handle_add_account)
     app.router.add_post("/api/account/delete", handle_delete_account)
+    app.router.add_post("/api/accounts/delete-all", handle_delete_all_accounts)
     app.router.add_post("/api/account/refresh", handle_refresh_account)
     app.router.add_post("/api/accounts/bulk", handle_bulk_add)
     # Accounts (existing এর সাথে যোগ করুন)

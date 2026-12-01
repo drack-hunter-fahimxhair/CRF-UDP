@@ -163,7 +163,8 @@ TOKEN_CACHE_TTL = 1200
 
 # Match control (Only Lone Wolf)
 START_MATCH_INTERVAL = 3.0
-NEW_MATCH_DELAY = 3.0
+NEW_MATCH_DELAY = 0.1              # offline wait before next online + match start
+MATCH_STAY_AFTER_DOCK = 2.0        # stay in match after dock, then go offline
 MAX_MATCH_DURATION = 700
 MATCH_IDLE_TIMEOUT = 8.0
 PRIORITY_REGIONS = ["BD", "IND", "SG", "TH", "PH", "VN", "MY", "ID", "HK", "TW"]
@@ -2149,6 +2150,7 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
     uid_str = str(account_id)
     move_state.owner_uid = uid_str
     completed_cleanly = False
+    docked_at = None  # set when JOIN_MATCH_FINISHED (cmd 130) or auth448 sent
 
     try:
         ip, port = server_ip_port.split(":")
@@ -2200,7 +2202,7 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
         force_move_task = asyncio.create_task(force_move_after_delay())
 
         async def send_auth448():
-            nonlocal phase, auth_sent, move_task
+            nonlocal phase, auth_sent, move_task, docked_at
             if auth_sent:
                 return
             async with send_lock:
@@ -2208,6 +2210,8 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
                     return
                 auth_sent = True
                 phase = "in_game"
+                if docked_at is None:
+                    docked_at = time.time()
                 try:
                     await loop.sock_sendto(sock, bytes.fromhex(auth448_pkt1_hex), (resolved_ip, port))
                     await asyncio.sleep(0.6)
@@ -2222,6 +2226,12 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
                     print_error(f"[CRAFTLAND #{match_index}] auth448 err: {e}")
 
         while not local_closed:
+            if docked_at is not None and (time.time() - docked_at) >= MATCH_STAY_AFTER_DOCK:
+                print_success(
+                    f"[CRAFTLAND #{match_index}] Docked {MATCH_STAY_AFTER_DOCK}s → going offline for next cycle"
+                )
+                completed_cleanly = True
+                break
             if time.time() - match_start_time > CRAFTLAND_MAX_MATCH_DURATION:
                 completed_cleanly = True
                 break
@@ -2276,7 +2286,9 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
                             pass
 
                     if cmd == 130:
-                        print_success(f"[CRAFTLAND #{match_index}] Loaded into Craftland")
+                        print_success(f"[CRAFTLAND #{match_index}] Loaded into Craftland (docked)")
+                        if docked_at is None:
+                            docked_at = time.time()
                         continue
 
                     ptype = await classify(frame)
@@ -2329,6 +2341,12 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
                     if now - match_start_time > 25.0:
                         await send_auth448()
                 elif phase == "in_game":
+                    if docked_at is not None and (now - docked_at) >= MATCH_STAY_AFTER_DOCK:
+                        print_success(
+                            f"[CRAFTLAND #{match_index}] Docked {MATCH_STAY_AFTER_DOCK}s → offline cycle"
+                        )
+                        completed_cleanly = True
+                        break
                     if now - last_activity > CRAFTLAND_MATCH_IDLE_TIMEOUT:
                         print_success(f"[CRAFTLAND #{match_index}] Finished naturally")
                         completed_cleanly = True
@@ -2676,6 +2694,10 @@ async def functional_lone_wolf(addrs, starter_packet, account_region, client_ver
                                     pass
 
                                 print_info(f"[OFFLINE] {NEW_MATCH_DELAY}s offline → next Craftland match")
+                                try:
+                                    bot_state.update_status(uid_str, "OFFLINE", 0)
+                                except Exception:
+                                    pass
                                 await asyncio.sleep(NEW_MATCH_DELAY)
                                 reconnects = 0
                                 matched_and_restarting = True
@@ -3271,7 +3293,8 @@ async def main():
     print_info(f"Web Port: {WEB_PORT}")
     print_info(f"Map Code: {CRAFTLAND_MAP_CODE}")
     print_info(f"Start Match Interval: {START_MATCH_INTERVAL}s")
-    print_info(f"Offline Wait: {NEW_MATCH_DELAY}s (after match found)")
+    print_info(f"Offline Wait: {NEW_MATCH_DELAY}s (after dock)")
+    print_info(f"Match Stay After Dock: {MATCH_STAY_AFTER_DOCK}s")
     print_info(f"Non-match Reconnect: {NON_MATCH_RECONNECT_DELAY}s")
     print_info(f"Cache Invalidation Threshold: {MAX_CONSECUTIVE_PARSE_FAILURES}x")
     print_info(f"Cache TTL: {TOKEN_CACHE_TTL}s ({TOKEN_CACHE_TTL // 60} min)")
@@ -3468,6 +3491,22 @@ async def main():
     bot_state.refresh_callbacks["on_password_change"] = on_password_change_handler
     bot_state.refresh_callbacks["on_account_restart"] = on_account_restart_handler
     bot_state.refresh_callbacks["on_accounts_restart_all"] = on_accounts_restart_all_handler
+
+    async def on_accounts_delete_all_handler():
+        # Extra cleanup if anything left
+        for k, t in list(bot_state.account_workers.items()):
+            try:
+                if t and not t.done():
+                    t.cancel()
+            except Exception:
+                pass
+        bot_state.account_workers.clear()
+        bot_state.accounts.clear()
+        bot_state.account_credentials.clear()
+        print_warning("[DELETE-ALL] All account workers stopped and state cleared")
+        return {"ok": True}
+
+    bot_state.refresh_callbacks["on_accounts_delete_all"] = on_accounts_delete_all_handler
     
     # ৮) accounts.json থেকে অটো স্টার্ট
     accounts = load_accounts()
