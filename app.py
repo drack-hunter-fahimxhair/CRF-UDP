@@ -42,15 +42,15 @@ CRAFTLAND_MODE_ENABLED = True
 # ==================== SETTINGS (dynamic) ====================
 SETTINGS_FILE = "settings.json"
 
-CRAFTLAND_MAP_CODE = "#FREEFIREF02AE41D8189B133A7889C4091C5941DK200"
+CRAFTLAND_MAP_CODE = "#FREEFIREEFA53320631BBB645F60536AA3C58B12K200"
 CRAFTLAND_MAP_CODE_DEFAULT = CRAFTLAND_MAP_CODE
 CRAFTLAND_AUTH_OPCODE        = "83"
 CRAFTLAND_CLIENT_VERSION     = "1.134.21"
 CRAFTLAND_DEVICE_ID          = "2019121269"
-CRAFTLAND_HEARTBEAT_SEC      = 1.0
+CRAFTLAND_HEARTBEAT_SEC = 0.5
 CRAFTLAND_START_RETRY        = 45.0
 CRAFTLAND_MAX_MATCH_DURATION = 700
-CRAFTLAND_MATCH_IDLE_TIMEOUT = 15.0
+CRAFTLAND_MATCH_IDLE_TIMEOUT = 6.0
 # ==================== MOVEMENT & GLORY CONFIG ====================
 AUTO_MOVE_ENABLED         = True
 AUTO_MOVE_START_DELAY     = 2.0
@@ -162,15 +162,15 @@ DEVICES_FILE = "devices.json"
 TOKEN_CACHE_TTL = 1200
 
 # Match control (Only Lone Wolf)
-START_MATCH_INTERVAL = 3.0
-NEW_MATCH_DELAY = 0.1              # offline wait before next online + match start
-MATCH_STAY_AFTER_DOCK = 2.0        # stay in match after dock, then go offline
+START_MATCH_INTERVAL = 1.0
+NEW_MATCH_DELAY = 0.5              # offline wait before next online + match start
+MATCH_STAY_AFTER_DOCK = 6.0        # stay in match after dock, then go offline
 MAX_MATCH_DURATION = 700
 MATCH_IDLE_TIMEOUT = 8.0
 PRIORITY_REGIONS = ["BD", "IND", "SG", "TH", "PH", "VN", "MY", "ID", "HK", "TW"]
 
 MAX_CONSECUTIVE_PARSE_FAILURES = 5.0
-NON_MATCH_RECONNECT_DELAY = 1.0
+NON_MATCH_RECONNECT_DELAY = 0.3
 
 FALLBACK_UID = ""
 FALLBACK_PASSWORD = ""
@@ -2191,9 +2191,9 @@ async def play_game_craftland(server_ip_port, auth448_pkt1_hex, auth448_pkt2_hex
 
         async def force_move_after_delay():
             nonlocal move_task
-            await asyncio.sleep(12.0)
+            await asyncio.sleep(4.0)
             if AUTO_MOVE_ENABLED and move_task is None:
-                print_warning(f"[MOVE][CRAFTLAND #{match_index}] FORCE-START (12s fallback)")
+                print_warning(f"[MOVE][CRAFTLAND #{match_index}] FORCE-START (4s fallback)")
                 move_task = asyncio.create_task(
                     auto_move_loop(sock, resolved_ip, port, udp_key_bytes, match_code,
                                    move_state, ping_stop, label=f"[CRAFTLAND #{match_index}]")
