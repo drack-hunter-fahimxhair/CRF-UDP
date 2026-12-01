@@ -163,8 +163,8 @@ TOKEN_CACHE_TTL = 1200
 
 # Match control (Only Lone Wolf)
 START_MATCH_INTERVAL = 1.0
-NEW_MATCH_DELAY = 0.5              # offline wait before next online + match start
-MATCH_STAY_AFTER_DOCK = 6.0        # stay in match after dock, then go offline
+NEW_MATCH_DELAY = 0.05              # offline wait before next online + match start
+MATCH_STAY_AFTER_DOCK = 1.2        # stay in match after dock, then go offline
 MAX_MATCH_DURATION = 700
 MATCH_IDLE_TIMEOUT = 8.0
 PRIORITY_REGIONS = ["BD", "IND", "SG", "TH", "PH", "VN", "MY", "ID", "HK", "TW"]
